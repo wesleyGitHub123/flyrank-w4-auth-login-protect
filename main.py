@@ -1,6 +1,7 @@
 import fastapi, repository
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
+from auth_client import get_auth_client
 
 class NewTask(BaseModel):
     title: str | None = None
@@ -11,8 +12,12 @@ class TaskUpdate(BaseModel):
     title: str | None = None
 
 repository.init_db()
+supabase = get_auth_client()
+print("Supabase client initialized")
+
 
 app = fastapi.FastAPI()
+
 
     
 @app.get("/", summary="Server name and version")
