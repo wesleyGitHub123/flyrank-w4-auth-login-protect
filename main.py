@@ -58,7 +58,14 @@ def get_protected_profile(authorization: str | None = Header(default=None)):
     if len(parts) != 2 or parts[0].lower() != "bearer":
         return JSONResponse(status_code=401, content={"error": "Access token required"})
     token = parts[1]
-    return {"message":"Token received"}
+    client = get_auth_client()
+    try:
+        response = client.auth.get_user(token)
+    except AuthApiError as exc:
+        if exc.code == "bad_jwt":
+            return JSONResponse(status_code=401, content={"error": "Invalid or expired token"})
+        raise
+    return {"id": response.user.id, "email": response.user.email, "created_at": response.user.created_at}
 
 @app.post("/tasks", status_code=201, summary="Create a task")
 def create_task(task: NewTask):
