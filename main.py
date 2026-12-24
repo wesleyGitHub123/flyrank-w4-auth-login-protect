@@ -1,5 +1,6 @@
 import fastapi, repository
 from fastapi.responses import JSONResponse, Response
+from fastapi import Header
 from pydantic import BaseModel
 from auth_client import get_auth_client
 from supabase_auth.errors import AuthApiError
@@ -45,7 +46,19 @@ def get_task(id: int):
         return JSONResponse(status_code=404, content={"error": f"Task {id} not found"})
     return row
 
+@app.get("/public/info")
+def get_public_info():
+    return {"message": "Welcome stranger! This info is public."}
 
+@app.get("/protected/profile")
+def get_protected_profile(authorization: str | None = Header(default=None)):
+    if not authorization:
+        return JSONResponse(status_code=401, content={"error": "Access token required"})
+    parts = authorization.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return JSONResponse(status_code=401, content={"error": "Access token required"})
+    token = parts[1]
+    return {"message":"Token received"}
 
 @app.post("/tasks", status_code=201, summary="Create a task")
 def create_task(task: NewTask):
