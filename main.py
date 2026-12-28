@@ -94,11 +94,16 @@ def create_task(task: NewTask):
 def auth_signup(creden: Credentials):
     if not creden.email or not creden.password:
         return JSONResponse(status_code=400, content={"error": "empty email/password"})
-    client = get_auth_client()
-    response = client.auth.sign_up({
-        "email": creden.email,
-        "password":  creden.password
-    })
+    try:
+        client = get_auth_client()
+        response = client.auth.sign_up({
+            "email": creden.email,
+            "password":  creden.password
+        })
+    except AuthApiError as exc:
+        if exc.code == "validation_failed":
+            return JSONResponse(status_code=400, content={"error": "Invalid signup details"})
+        raise
     return response.user
 
 @app.post("/auth/login")
