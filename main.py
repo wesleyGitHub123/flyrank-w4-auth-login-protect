@@ -1,6 +1,7 @@
 import fastapi, repository
-from fastapi.responses import JSONResponse, Response
 from fastapi import Header, HTTPException, Depends
+from fastapi.responses import JSONResponse, Response
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from auth_client import get_auth_client
 from supabase_auth.errors import AuthApiError
@@ -17,16 +18,15 @@ class Credentials(BaseModel):
     email: str | None = None
     password: str | None = None
 
+security = HTTPBearer(auto_error=False)
 
-
-def get_access_token(authorization: str | None = Header(default=None)):
-    if not authorization:
+def get_access_token(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+    if not credentials:
                 raise HTTPException(status_code=401, detail="Access token required")
-    parts = authorization.split()
-    if len(parts) != 2 or parts[0].lower() != "bearer":
+    parts = credentials.credentials.split()
+    if len(parts) != 1:
         raise HTTPException(status_code=401, detail="Access token required")
-    token = parts[1]
-    return token
+    return credentials.credentials  
 
 def get_current_user(token: str = Depends(get_access_token)):
     client = get_auth_client()
