@@ -1,6 +1,6 @@
 import fastapi, repository
 from fastapi.responses import JSONResponse, Response
-from fastapi import Header
+from fastapi import Header, HTTPException, Depends
 from pydantic import BaseModel
 from auth_client import get_auth_client
 from supabase_auth.errors import AuthApiError
@@ -17,6 +17,29 @@ class Credentials(BaseModel):
     email: str | None = None
     password: str | None = None
 
+
+
+def get_access_token(authorization: str | None = Header(default=None)):
+    if not authorization:
+                raise HTTPException(status_code=401, detail="Access token required")
+    parts = authorization.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Access token required")
+    token = parts[1]
+    return token
+
+def get_current_user(token: str = Depends(get_access_token)):
+    client = get_auth_client()
+    try:
+        response = client.auth.get_user(token)
+    except AuthApiError as exc:
+        if exc.code == "bad_jwt":
+            raise HTTPException(status_code=401, detail="Invalid or expired token")
+        raise
+    return response.user
+
+
+
 repository.init_db()
 supabase = get_auth_client()
 print("Supabase client initialized")
@@ -24,6 +47,9 @@ print("Supabase client initialized")
 
 app = fastapi.FastAPI()
 
+@app.exception_handler(HTTPException)
+async def custom_exception_handler(request, exc):
+    return JSONResponse(status_code=exc.status_code, content={"error": exc.detail})
 
     
 @app.get("/", summary="Server name and version")
@@ -51,21 +77,12 @@ def get_public_info():
     return {"message": "Welcome stranger! This info is public."}
 
 @app.get("/protected/profile")
-def get_protected_profile(authorization: str | None = Header(default=None)):
-    if not authorization:
-        return JSONResponse(status_code=401, content={"error": "Access token required"})
-    parts = authorization.split()
-    if len(parts) != 2 or parts[0].lower() != "bearer":
-        return JSONResponse(status_code=401, content={"error": "Access token required"})
-    token = parts[1]
-    client = get_auth_client()
-    try:
-        response = client.auth.get_user(token)
-    except AuthApiError as exc:
-        if exc.code == "bad_jwt":
-            return JSONResponse(status_code=401, content={"error": "Invalid or expired token"})
-        raise
-    return {"id": response.user.id, "email": response.user.email, "created_at": response.user.created_at}
+def get_protected_profile(user=Depends(get_current_user)):
+    return {"id": user.id, "email": user.email, "created_at": user.created_at}
+
+@app.get("/protected/dashboard")
+def get_protected_dashboard(user=Depends(get_current_user)):
+    return {"message": f"Welcome, {user.email}!"}
 
 @app.post("/tasks", status_code=201, summary="Create a task")
 def create_task(task: NewTask):
@@ -100,6 +117,12 @@ def auth_login(creden: Credentials):
         raise
     return {"access_token": response.session.access_token, "refresh_token": response.session.refresh_token}
 
+@app.post("/auth/logout", status_code=204)
+def auth_logout(user=Depends(get_current_user), token: str = Depends(get_access_token)):
+    client = get_auth_client()
+    client.auth.admin.sign_out(token, scope="local")
+    return Response(status_code=204)
+
 
 
 @app.put("/tasks/{id}", summary="Update a task's title and/or done")
@@ -119,3 +142,4 @@ def delete_task(id: int):
     if row is None:
         return JSONResponse(status_code=404, content={"error": "Id isn't valid"})
     return Response(status_code=204)
+
